@@ -3,6 +3,14 @@ import Thumbnail from '../models/Thumbnail.js';
 
 import { v2 as cloudinary } from 'cloudinary';
 
+// Explicitly configure Cloudinary credentials
+cloudinary.config({
+    cloud_name: 'dnpkfse2q',
+    api_key: '579695864759554',
+    api_secret: 'fACA5k0JAbMYjuyX9R46Tl-_WOQ',
+    secure: true
+});
+
 const stylePrompts = {
     'Bold & Graphic': 'eye-catching thumbnail, bold typography, vibrant colors, expressive facial reaction, dramatic lighting, high contrast, click-worthy composition, professional style',
     'Tech/Futuristic': 'futuristic thumbnail, sleek modern design, digital UI elements, glowing accents, holographic effects, cyber-tech aesthetic, sharp lighting, high-tech atmosphere',
@@ -25,7 +33,17 @@ const colorSchemeDescriptions = {
 export const generateThumbnail = async (req: Request, res: Response) => {
     try {
         const { userId } = req.session;
-        const { title, prompt: user_prompt, style, aspect_ratio, color_scheme, text_overlay } = req.body;
+        const {
+            title,
+            prompt: user_prompt,
+            style,
+            aspect_ratio,
+            color_scheme,
+            text_overlay,
+            overlay_style,
+            overlay_position,
+            overlay_text_custom
+        } = req.body;
 
         const thumbnail = await Thumbnail.create({
             userId,
@@ -35,37 +53,28 @@ export const generateThumbnail = async (req: Request, res: Response) => {
             style,
             aspect_ratio,
             color_scheme,
-            text_overlay,
+            text_overlay: text_overlay ?? true,
+            overlay_style: overlay_style || 'mrbeast',
+            overlay_position: overlay_position || 'bottom',
+            overlay_text_custom: overlay_text_custom || '',
             isGenerating: true,
         });
 
-        const hfToken = process.env.HUGGINGFACE_API_KEY;
-        if (!hfToken) {
-            throw new Error('Hugging Face API key is missing');
-        }
-
-        const model = 'black-forest-labs/FLUX.1-schnell';
-
-        let prompt = `Create a ${stylePrompts[style as keyof typeof stylePrompts]} for: "${title}". `;
+        let prompt = `Create a ${stylePrompts[style as keyof typeof stylePrompts] || stylePrompts['Bold & Graphic']} for: "${title}". `;
 
         if (color_scheme) {
-            prompt += `Use a ${colorSchemeDescriptions[color_scheme as keyof typeof colorSchemeDescriptions]} color scheme. `;
+            prompt += `Use a ${colorSchemeDescriptions[color_scheme as keyof typeof colorSchemeDescriptions] || color_scheme} color scheme. `;
         }
 
         if (user_prompt) {
             prompt += `Additional details: ${user_prompt}. `;
         }
 
-        prompt += `The thumbnail should be ${aspect_ratio}, visually stunning, and designed to maximize click-through rate. Make it bold, professional, and impossible to ignore. `;
-        
-        // Critical instruction for text overlay
-        if (text_overlay) {
-            prompt += `CRITICAL: You MUST include the exact text "${title}" overlayed in large, bold, highly legible typography. The text should be the focal point of the image perfectly integrated into the design.`;
-        }
+        prompt += `The thumbnail should be ${aspect_ratio}, ultra high resolution, vibrant, eye-catching, designed for YouTube/Instagram viral click-through rate. High contrast, clean focal point, professional lighting.`;
 
-        // Determine precise dimensions based on aspect ratio Request
-        let imageWidth = 1024;
-        let imageHeight = 1024;
+        // Determine precise dimensions based on aspect ratio
+        let imageWidth = 1280;
+        let imageHeight = 720;
 
         if (aspect_ratio === '16:9') {
             imageWidth = 1280;
@@ -78,29 +87,50 @@ export const generateThumbnail = async (req: Request, res: Response) => {
             imageHeight = 1024;
         }
 
-        // Generate the image using Hugging Face Inference API
-        const response = await fetch(`https://router.huggingface.co/hf-inference/models/${model}`, {
-            headers: {
-                Authorization: `Bearer ${hfToken}`,
-                'Content-Type': 'application/json',
-            },
-            method: 'POST',
-            body: JSON.stringify({ 
-                inputs: prompt,
-                parameters: {
-                    width: imageWidth,
-                    height: imageHeight
-                }
-            }),
-        });
+        let finalBuffer: Buffer | null = null;
+        let modelUsed = 'Pollinations FLUX AI';
 
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`Failed to generate image: ${response.status} - ${errorText}`);
+        const hfToken = process.env.HUGGINGFACE_API_KEY;
+
+        // Strategy 1: Try Hugging Face if key exists
+        if (hfToken) {
+            const hfModel = 'black-forest-labs/FLUX.1-schnell';
+            try {
+                const hfResponse = await fetch(`https://router.huggingface.co/hf-inference/models/${hfModel}`, {
+                    headers: {
+                        Authorization: `Bearer ${hfToken}`,
+                        'Content-Type': 'application/json',
+                    },
+                    method: 'POST',
+                    body: JSON.stringify({
+                        inputs: prompt,
+                        parameters: { width: imageWidth, height: imageHeight }
+                    }),
+                });
+
+                if (hfResponse.ok) {
+                    const arrayBuffer = await hfResponse.arrayBuffer();
+                    finalBuffer = Buffer.from(arrayBuffer);
+                    modelUsed = 'Hugging Face FLUX.1-schnell';
+                }
+            } catch (err) {
+                console.log('HF Inference API bypassed, falling back to Pollinations FLUX engine...');
+            }
         }
 
-        const arrayBuffer = await response.arrayBuffer();
-        const finalBuffer = Buffer.from(arrayBuffer);
+        // Strategy 2: Fallback to Pollinations FLUX Engine (100% Free, High Resolution, Fast)
+        if (!finalBuffer) {
+            const randomSeed = Math.floor(Math.random() * 1000000);
+            const pollinationsUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${imageWidth}&height=${imageHeight}&model=flux&seed=${randomSeed}&nologo=true`;
+
+            const polResponse = await fetch(pollinationsUrl);
+            if (!polResponse.ok) {
+                throw new Error(`Failed to generate image via AI engine: ${polResponse.statusText}`);
+            }
+            const arrayBuffer = await polResponse.arrayBuffer();
+            finalBuffer = Buffer.from(arrayBuffer);
+            modelUsed = 'Pollinations FLUX AI (High Definition)';
+        }
 
         const base64Image = `data:image/jpeg;base64,${finalBuffer.toString('base64')}`;
 
@@ -108,37 +138,15 @@ export const generateThumbnail = async (req: Request, res: Response) => {
             resource_type: 'image',
         });
 
-        let finalImageUrl = uploadResult.secure_url;
-        if (text_overlay) {
-            finalImageUrl = cloudinary.url(uploadResult.public_id, {
-                secure: true,
-                transformation: [
-                    {
-                        overlay: {
-                            font_family: "Impact",
-                            font_size: Math.floor(imageWidth * 0.08),
-                            font_weight: "bold",
-                            text: encodeURIComponent(title).replace(/%20/g, '%2520')
-                        },
-                        color: "white",
-                        border: "5px_solid_black",
-                        gravity: "south",
-                        y: Math.floor(imageHeight * 0.1),
-                        width: Math.floor(imageWidth * 0.9),
-                        crop: "fit"
-                    }
-                ]
-            });
-        }
-
-        thumbnail.image_url = finalImageUrl;
+        thumbnail.image_url = uploadResult.secure_url;
+        thumbnail.model_used = modelUsed;
         thumbnail.isGenerating = false;
         await thumbnail.save();
 
-        res.json({ message: 'Thumbnail Generated', thumbnail });
+        res.json({ message: 'Thumbnail Generated Successfully', thumbnail });
     } catch (error: any) {
         console.log(error);
-        res.status(500).json({ message: error.message });
+        res.status(500).json({ message: error.message || 'Failed to generate thumbnail' });
     }
 };
 

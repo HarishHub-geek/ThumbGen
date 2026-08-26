@@ -20,12 +20,64 @@ export const colorSchemes = [
 ] as const;
 export type ColorScheme = (typeof colorSchemes)[number];
 
+export const overlayStyles = [
+    {
+        id: "mrbeast",
+        name: "MrBeast 3D Viral",
+        description: "Bold yellow & white 3D pop text with heavy dark shadow and maximum CTR impact",
+        tag: "YouTube Viral",
+        gradient: "from-yellow-400 via-amber-300 to-white"
+    },
+    {
+        id: "hormozi",
+        name: "Alex Hormozi Pill",
+        description: "High-contrast uppercase text wrapped in solid black & yellow highlight badges",
+        tag: "High Contrast",
+        gradient: "from-amber-400 to-yellow-500"
+    },
+    {
+        id: "mkbhd",
+        name: "MKBHD Sleek Tech",
+        description: "Minimalist modern typography placed over a subtle frosted dark glass panel",
+        tag: "Tech & Lifestyle",
+        gradient: "from-zinc-100 to-zinc-300"
+    },
+    {
+        id: "cyberpunk",
+        name: "Cyberpunk Neon Glow",
+        description: "Electric cyan and magenta neon glowing outlines with dark shadow box",
+        tag: "Gaming / Futuristic",
+        gradient: "from-cyan-400 to-pink-500"
+    },
+    {
+        id: "yt_alert",
+        name: "YouTube Red Alert",
+        description: "Eye-catching alert box in vibrant red gradient with yellow impact text",
+        tag: "Breaking / Urgent",
+        gradient: "from-red-600 to-red-700"
+    },
+    {
+        id: "minimal",
+        name: "Clean Subtitle",
+        description: "Sleek bottom pill with subtle gradient for elegant minimalist aesthetics",
+        tag: "Minimalist",
+        gradient: "from-white to-gray-200"
+    }
+] as const;
+
+export type OverlayStyleId = (typeof overlayStyles)[number]["id"];
+export type OverlayPosition = "bottom" | "center" | "top";
+
 export interface ThumbnailRequest {
     title: string;
     colorSchemeId: string;
     aspectRatio: AspectRatio;
     style: ThumbnailStyle;
     additionalDetails?: string;
+    text_overlay?: boolean;
+    overlay_style?: OverlayStyleId;
+    overlay_position?: OverlayPosition;
+    overlay_text_custom?: string;
 }
 
 export interface IThumbnail {
@@ -37,6 +89,10 @@ export interface IThumbnail {
     aspect_ratio?: "16:9" | "1:1" | "9:16";
     color_scheme?: "vibrant" | "sunset" | "forest" | "neon" | "purple" | "monochrome" | "ocean" | "pastel";
     text_overlay?: boolean;
+    overlay_style?: OverlayStyleId;
+    overlay_position?: OverlayPosition;
+    overlay_text_custom?: string;
+    model_used?: string;
     image_url?: string;
     prompt_used?: string;
     user_prompt?: string;
